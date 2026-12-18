@@ -354,9 +354,14 @@ export async function renderGrammarMaterialDetail(ctx, materialId) {
 
 export async function renderDrillSession(ctx, drillId) {
   const { viewRootEl, state, navigate, showBanner, clearBanner } = ctx;
-  const drill = await apiRequest(`/drills/${drillId}`);
+  const [drill, errorCategories] = await Promise.all([
+    apiRequest(`/drills/${drillId}`),
+    apiRequest("/errors/categories"),
+  ]);
   let currentIndex = 0;
   let lastResult = null;
+  let errorLogSaved = false;
+  let errorLogDismissed = false;
 
   function draw() {
     const item = drill.items[currentIndex];
@@ -461,6 +466,47 @@ export async function renderDrillSession(ctx, drillId) {
               : ""
           }
 
+          ${
+            lastResult.is_correct === false && !errorLogSaved && !errorLogDismissed
+              ? `
+            <div class="card" style="background:#fffbeb;border-color:#fde68a;margin-top:0.85rem;">
+              <h4 style="margin:0 0 0.4rem;">Catat Kesalahan ke Error Notebook?</h4>
+              <p class="muted" style="margin-top:0;">Kesalahan belum disimpan otomatis. Konfirmasikan jika ingin menyimpannya ke Error Notebook.</p>
+              <form id="confirm-error-form">
+                <div class="grid grid-3">
+                  <div class="form-group">
+                    <label for="ce-cat">Kategori *</label>
+                    <select id="ce-cat" required>
+                      ${errorCategories.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="ce-wrong">Jawaban Salah *</label>
+                    <input id="ce-wrong" type="text" required value="${esc(lastResult.submitted_answer)}" />
+                  </div>
+                  <div class="form-group">
+                    <label for="ce-right">Jawaban Benar</label>
+                    <input id="ce-right" type="text" value="${esc(lastResult.accepted_answers[0] || "")}" />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="ce-notes">Catatan</label>
+                  <input id="ce-notes" type="text" value="${esc(lastResult.explanation || "")}" />
+                </div>
+                <div class="row">
+                  <button type="submit" class="btn btn-primary btn-sm">Konfirmasi &amp; Simpan</button>
+                  <button type="button" class="btn btn-sm" id="ce-cancel">Batalkan</button>
+                </div>
+              </form>
+            </div>
+          `
+              : errorLogSaved
+              ? `<div class="banner success" style="margin-top:0.75rem;">Kesalahan telah dikonfirmasi dan disimpan ke Error Notebook.</div>`
+              : lastResult.is_correct === false && errorLogDismissed
+              ? `<div class="muted" style="margin-top:0.6rem;">Pencatatan kesalahan dibatalkan.</div>`
+              : ""
+          }
+
           <div class="row" style="margin-top:0.85rem;">
             <button type="button" class="btn btn-primary" id="ds-next">
               ${currentIndex + 1 < drill.items.length ? "Soal Berikutnya &rarr;" : "Selesai &rarr;"}
@@ -523,11 +569,45 @@ export async function renderDrillSession(ctx, drillId) {
       });
     }
 
+    const confirmErrForm = document.getElementById("confirm-error-form");
+    if (confirmErrForm) {
+      confirmErrForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        clearBanner();
+        try {
+          await apiRequest("/errors", {
+            method: "POST",
+            body: JSON.stringify({
+              error_category_id: document.getElementById("ce-cat").value,
+              drill_attempt_id: lastResult.id,
+              incorrect_answer: document.getElementById("ce-wrong").value.trim(),
+              corrected_answer: document.getElementById("ce-right").value.trim() || null,
+              notes: document.getElementById("ce-notes").value.trim() || null,
+            }),
+          });
+          errorLogSaved = true;
+          draw();
+        } catch (err) {
+          showBanner(err.message, "error");
+        }
+      });
+    }
+
+    const cancelErrBtn = document.getElementById("ce-cancel");
+    if (cancelErrBtn) {
+      cancelErrBtn.addEventListener("click", () => {
+        errorLogDismissed = true;
+        draw();
+      });
+    }
+
     const nextBtn = document.getElementById("ds-next");
     if (nextBtn) {
       nextBtn.addEventListener("click", () => {
         currentIndex += 1;
         lastResult = null;
+        errorLogSaved = false;
+        errorLogDismissed = false;
         draw();
       });
     }

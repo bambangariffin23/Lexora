@@ -5,8 +5,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.api.analytics import router as analytics_router
 from app.api.auth import router as auth_router
 from app.api.dashboard import router as dashboard_router
+from app.api.errors import router as errors_router
 from app.api.goals import router as goals_router
 from app.api.grammar import router as grammar_router
 from app.api.health import router as health_router
@@ -40,6 +42,8 @@ def create_app() -> FastAPI:
     app.include_router(goals_router)
     app.include_router(srs_router)
     app.include_router(grammar_router)
+    app.include_router(errors_router)
+    app.include_router(analytics_router)
     app.include_router(references_router)
     app.include_router(tags_router)
     app.include_router(sources_router)

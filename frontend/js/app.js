@@ -1,4 +1,6 @@
 import { apiRequest, setCsrfToken } from "./api.js";
+import { renderAnalytics } from "./analytics.js";
+import { renderErrorDetail, renderErrorNotebook } from "./errors.js";
 import { renderDrillSession, renderGrammarHub, renderGrammarMaterialDetail } from "./grammar.js";
 
 const state = {
@@ -112,7 +114,8 @@ function updateNavActive() {
       state.view === target ||
       (target === "vocabularies" && state.view.startsWith("vocabulary")) ||
       (target === "sources" && state.view.startsWith("source")) ||
-      (target === "grammar" && state.view.startsWith("grammar"));
+      (target === "grammar" && state.view.startsWith("grammar")) ||
+      (target === "errors" && state.view.startsWith("error"));
     btn.classList.toggle("active", isMatch);
   });
 }
@@ -1530,6 +1533,12 @@ async function render() {
       await renderGrammarMaterialDetail({ viewRootEl, state, navigate, showBanner, clearBanner }, state.selectedId);
     } else if (state.view === "grammar-drill") {
       await renderDrillSession({ viewRootEl, state, navigate, showBanner, clearBanner }, state.selectedId);
+    } else if (state.view === "errors") {
+      await renderErrorNotebook({ viewRootEl, state, navigate, showBanner, clearBanner });
+    } else if (state.view === "error-detail") {
+      await renderErrorDetail({ viewRootEl, state, navigate, showBanner, clearBanner }, state.selectedId);
+    } else if (state.view === "analytics") {
+      await renderAnalytics({ viewRootEl, state, navigate, showBanner, clearBanner });
     } else if (state.view === "vocabularies") {
       await renderVocabularyList();
     } else if (state.view === "vocabulary-detail") {
