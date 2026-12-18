@@ -23,9 +23,17 @@ def test_system_seeder_idempotent_and_readonly_meanings(client: TestClient, db_s
     assert first["tense_patterns"] == 9
     assert first["error_categories"] == 6
     assert first["meanings"] == 3
+    assert first["drills"] == 3
+    assert first["drill_items"] == 7
 
     second = seed_system_references(db_session)
-    assert second == {"tense_patterns": 0, "error_categories": 0, "meanings": 0}
+    assert second == {
+        "tense_patterns": 0,
+        "error_categories": 0,
+        "meanings": 0,
+        "drills": 0,
+        "drill_items": 0,
+    }
 
     assert db_session.execute(select(func.count(TensePattern.id))).scalar_one() == 9
     assert db_session.execute(select(func.count(ErrorCategory.id))).scalar_one() == 6

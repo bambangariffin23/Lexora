@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.auth import router as auth_router
 from app.api.dashboard import router as dashboard_router
 from app.api.goals import router as goals_router
+from app.api.grammar import router as grammar_router
 from app.api.health import router as health_router
 from app.api.meanings import router as meanings_router
 from app.api.references import router as references_router
@@ -38,6 +39,7 @@ def create_app() -> FastAPI:
     app.include_router(dashboard_router)
     app.include_router(goals_router)
     app.include_router(srs_router)
+    app.include_router(grammar_router)
     app.include_router(references_router)
     app.include_router(tags_router)
     app.include_router(sources_router)

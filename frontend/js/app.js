@@ -1,4 +1,5 @@
 import { apiRequest, setCsrfToken } from "./api.js";
+import { renderDrillSession, renderGrammarHub, renderGrammarMaterialDetail } from "./grammar.js";
 
 const state = {
   user: null,
@@ -26,6 +27,7 @@ const state = {
     source_type: "",
     tag_id: "",
   },
+  grammarTab: "materials",
 };
 
 const topbarEl = document.getElementById("topbar");
@@ -109,7 +111,8 @@ function updateNavActive() {
     const isMatch =
       state.view === target ||
       (target === "vocabularies" && state.view.startsWith("vocabulary")) ||
-      (target === "sources" && state.view.startsWith("source"));
+      (target === "sources" && state.view.startsWith("source")) ||
+      (target === "grammar" && state.view.startsWith("grammar"));
     btn.classList.toggle("active", isMatch);
   });
 }
@@ -1521,6 +1524,12 @@ async function render() {
       await renderDashboard();
     } else if (state.view === "flashcards") {
       await renderFlashcards();
+    } else if (state.view === "grammar") {
+      await renderGrammarHub({ viewRootEl, state, navigate, showBanner, clearBanner });
+    } else if (state.view === "grammar-material") {
+      await renderGrammarMaterialDetail({ viewRootEl, state, navigate, showBanner, clearBanner }, state.selectedId);
+    } else if (state.view === "grammar-drill") {
+      await renderDrillSession({ viewRootEl, state, navigate, showBanner, clearBanner }, state.selectedId);
     } else if (state.view === "vocabularies") {
       await renderVocabularyList();
     } else if (state.view === "vocabulary-detail") {
