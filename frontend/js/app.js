@@ -244,29 +244,67 @@ async function renderDashboard() {
 
     <div class="grid grid-stats" style="margin-bottom: 1rem;">
       <div class="stat-card">
+        <span class="muted">Total Kosakata</span>
+        <div class="stat-value">${summary.total_vocabularies}</div>
+      </div>
+      <div class="stat-card">
+        <span class="muted">Sudah Dipelajari (SRS)</span>
+        <div class="stat-value">${summary.learned_vocabularies}</div>
+      </div>
+      <div class="stat-card">
+        <span class="muted">Kata Baru Tersedia</span>
+        <div class="stat-value">${summary.new_available_vocabularies}</div>
+      </div>
+      <div class="stat-card">
         <span class="muted">Ulasan Jatuh Tempo</span>
         <div class="stat-value">${summary.due_reviews_count}</div>
       </div>
       <div class="stat-card">
-        <span class="muted">Kata Baru Hari Ini</span>
+        <span class="muted">Review Selesai Hari Ini</span>
+        <div class="stat-value">${summary.reviews_completed_today}</div>
+      </div>
+      <div class="stat-card">
+        <span class="muted">Target Kata Baru Hari Ini</span>
         <div class="stat-value">${todayGoal.learned_today_count} / ${todayGoal.new_word_goal}</div>
       </div>
-      <div class="stat-card">
-        <span class="muted">Kosakata Aktif</span>
-        <div class="stat-value">${summary.active_vocabularies}</div>
+    </div>
+
+    <div class="grid grid-2" style="margin-bottom:1rem;">
+      <div class="card">
+        <h3 style="margin-top:0;">Ringkasan Grammar (Terpisah dari SRS)</h3>
+        <div class="row between">
+          <span>Total Latihan Dikerjakan: <strong>${summary.grammar_total_attempts}</strong></span>
+          <span>Benar: <strong>${summary.grammar_correct_attempts}</strong></span>
+          <span>Akurasi: <strong>${summary.grammar_accuracy_percent !== null ? `${summary.grammar_accuracy_percent}%` : "-"}</strong></span>
+        </div>
       </div>
-      <div class="stat-card">
-        <span class="muted">Kosakata Arsip</span>
-        <div class="stat-value">${summary.archived_vocabularies}</div>
+      <div class="card">
+        <h3 style="margin-top:0;">Ringkasan Error Notebook</h3>
+        <div class="row between">
+          <span>Total Catatan Kesalahan: <strong>${summary.error_total_count}</strong></span>
+          <span>Kategori Terbanyak: <strong>${esc(summary.top_error_category || "-")}</strong></span>
+        </div>
       </div>
-      <div class="stat-card">
-        <span class="muted">Sumber Belajar</span>
-        <div class="stat-value">${summary.sources_count}</div>
-      </div>
-      <div class="stat-card">
-        <span class="muted">Tags</span>
-        <div class="stat-value">${summary.tags_count}</div>
-      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Aktivitas Belajar Terbaru</h3>
+      ${
+        summary.recent_activities.length
+          ? summary.recent_activities
+              .map(
+                (a) => `
+              <div class="sub-box row between">
+                <div>
+                  <strong>${esc(a.title)}</strong>
+                  <span class="muted"> — ${esc(a.detail)}</span>
+                </div>
+                <span class="muted">${esc(formatLocalDateTime(a.occurred_at, summary.timezone))}</span>
+              </div>`
+              )
+              .join("")
+          : `<p class="muted" style="margin:0;">Belum ada aktivitas belajar tercatat.</p>`
+      }
     </div>
 
     <div class="grid grid-2">
