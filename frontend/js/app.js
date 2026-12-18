@@ -63,6 +63,26 @@ function safeUrl(url) {
   }
 }
 
+function makeIdempotencyKey() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `rev-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+}
+
+function formatLocalDateTime(isoString, tzName) {
+  if (!isoString) return "-";
+  try {
+    return new Intl.DateTimeFormat("id-ID", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: tzName || "UTC",
+    }).format(new Date(isoString));
+  } catch {
+    return isoString;
+  }
+}
+
 async function loadSharedReferences() {
   const [pos, tenses, meanings, tags, sources, vocabs] = await Promise.all([
     apiRequest("/references/parts-of-speech"),
@@ -198,7 +218,11 @@ function renderAuthView() {
 }
 
 async function renderDashboard() {
-  const summary = await apiRequest("/dashboard/summary");
+  const [summary, todayGoal, userSettings] = await Promise.all([
+    apiRequest("/dashboard/summary"),
+    apiRequest("/goals/today"),
+    apiRequest("/settings"),
+  ]);
   viewRootEl.innerHTML = `
     <div class="page-header">
       <div>
@@ -206,12 +230,21 @@ async function renderDashboard() {
         <span class="muted">Akun: ${esc(state.user.email)} · Zona waktu: ${esc(summary.timezone)}</span>
       </div>
       <div class="row">
-        <button type="button" class="btn btn-primary" id="dash-add-vocab">+ Tambah Kosakata</button>
+        <button type="button" class="btn btn-primary" id="dash-start-srs">Mulai Flashcard (${summary.due_reviews_count} jatuh tempo)</button>
+        <button type="button" class="btn" id="dash-add-vocab">+ Tambah Kosakata</button>
         <button type="button" class="btn" id="dash-add-source">+ Tambah Sumber</button>
       </div>
     </div>
 
     <div class="grid grid-stats" style="margin-bottom: 1rem;">
+      <div class="stat-card">
+        <span class="muted">Ulasan Jatuh Tempo</span>
+        <div class="stat-value">${summary.due_reviews_count}</div>
+      </div>
+      <div class="stat-card">
+        <span class="muted">Kata Baru Hari Ini</span>
+        <div class="stat-value">${todayGoal.learned_today_count} / ${todayGoal.new_word_goal}</div>
+      </div>
       <div class="stat-card">
         <span class="muted">Kosakata Aktif</span>
         <div class="stat-value">${summary.active_vocabularies}</div>
@@ -228,13 +261,33 @@ async function renderDashboard() {
         <span class="muted">Tags</span>
         <div class="stat-value">${summary.tags_count}</div>
       </div>
-      <div class="stat-card">
-        <span class="muted">Target Kata Baru Hari Ini</span>
-        <div class="stat-value">${summary.learned_today_count} / ${summary.daily_new_word_goal}</div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="card">
+        <h2 style="margin-top:0;">Target Kata Baru Hari Ini</h2>
+        <p class="muted">Tanggal lokal: ${esc(todayGoal.goal_date)} ${todayGoal.is_override ? "(Override khusus)" : "(Bawaan)"}. Menurunkan target tidak menghapus ulasan jatuh tempo.</p>
+        <form id="today-goal-form" class="row">
+          <input id="today-goal-input" type="number" min="0" max="500" value="${todayGoal.new_word_goal}" style="max-width:130px;" required />
+          <button type="submit" class="btn btn-primary btn-sm">Simpan Target Hari Ini</button>
+        </form>
       </div>
-      <div class="stat-card">
-        <span class="muted">Ulasan Jatuh Tempo</span>
-        <div class="stat-value">${summary.due_reviews_count}</div>
+
+      <div class="card">
+        <h2 style="margin-top:0;">Preferensi Bawaan</h2>
+        <form id="settings-form" class="grid grid-2">
+          <div class="form-group" style="margin:0;">
+            <label for="set-tz">Zona Waktu (IANA)</label>
+            <input id="set-tz" type="text" value="${esc(userSettings.timezone)}" required />
+          </div>
+          <div class="form-group" style="margin:0;">
+            <label for="set-goal">Target Bawaan / Hari</label>
+            <input id="set-goal" type="number" min="0" max="500" value="${userSettings.default_daily_new_word_goal}" required />
+          </div>
+          <div style="grid-column: 1 / -1;">
+            <button type="submit" class="btn btn-sm">Simpan Preferensi</button>
+          </div>
+        </form>
       </div>
     </div>
 
@@ -252,10 +305,247 @@ async function renderDashboard() {
     </div>
   `;
 
+  document.getElementById("dash-start-srs").addEventListener("click", () => navigate("flashcards"));
   document.getElementById("dash-add-vocab").addEventListener("click", () => navigate("vocabulary-form"));
   document.getElementById("dash-add-source").addEventListener("click", () => navigate("source-form"));
   document.getElementById("dash-go-vocabs").addEventListener("click", () => navigate("vocabularies"));
   document.getElementById("dash-go-sources").addEventListener("click", () => navigate("sources"));
+
+  document.getElementById("today-goal-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const val = Number(document.getElementById("today-goal-input").value);
+      await apiRequest("/goals/today", { method: "PUT", body: JSON.stringify({ new_word_goal: val }) });
+      await renderDashboard();
+      showBanner("Target kata baru hari ini diperbarui.");
+    } catch (err) {
+      showBanner(err.message, "error");
+    }
+  });
+
+  document.getElementById("settings-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const updated = await apiRequest("/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          timezone: document.getElementById("set-tz").value.trim(),
+          default_daily_new_word_goal: Number(document.getElementById("set-goal").value),
+        }),
+      });
+      state.user.timezone = updated.timezone;
+      state.user.default_daily_new_word_goal = updated.default_daily_new_word_goal;
+      await renderDashboard();
+      showBanner("Preferensi akun diperbarui.");
+    } catch (err) {
+      showBanner(err.message, "error");
+    }
+  });
+}
+
+async function renderFlashcards() {
+  const [queue, history] = await Promise.all([
+    apiRequest("/srs/queue"),
+    apiRequest("/srs/history?limit=10"),
+  ]);
+
+  const currentItem = queue.items[0] || null;
+  let revealed = false;
+  let cardShownAt = performance.now();
+  let currentIdemKey = makeIdempotencyKey();
+  let isSubmitting = false;
+
+  function draw() {
+    const v = currentItem ? currentItem.vocabulary : null;
+    const prog = currentItem ? currentItem.srs_progress : null;
+
+    viewRootEl.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1>Flashcard &amp; SRS (SM-2)</h1>
+          <span class="muted">
+            Jatuh tempo: <strong>${queue.due_count}</strong> ·
+            Kata baru tersedia: <strong>${queue.new_available_count}</strong> ·
+            Kuota hari ini: <strong>${queue.learned_today_count} / ${queue.daily_goal}</strong>
+          </span>
+        </div>
+        <button type="button" class="btn" id="fc-refresh">Muat Ulang Antrean</button>
+      </div>
+
+      ${
+        !currentItem
+          ? `
+        <div class="card" style="text-align:center;padding:2rem 1rem;">
+          <h2 style="margin-top:0;">Antrean Ulasan Selesai!</h2>
+          <p class="muted">Tidak ada kartu jatuh tempo dan kuota kata baru hari ini telah terpenuhi (atau belum ada kata aktif baru).</p>
+          <div class="row" style="justify-content:center;margin-top:1rem;">
+            <button type="button" class="btn btn-primary" id="fc-go-vocab">Tambah Kosakata Baru</button>
+            <button type="button" class="btn" id="fc-go-dash">Kembali ke Dashboard</button>
+          </div>
+        </div>
+      `
+          : `
+        <div class="card" style="padding:1.5rem;">
+          <div class="row between" style="margin-bottom:0.75rem;">
+            <div class="row">
+              <span class="badge ${currentItem.card_type === "due" ? "badge-warning" : "badge-primary"}">
+                ${currentItem.card_type === "due" ? "Ulasan Jatuh Tempo" : "Kosakata Baru"}
+              </span>
+              ${v.part_of_speech ? `<span class="badge">${esc(v.part_of_speech)}</span>` : ""}
+              ${v.is_stative ? `<span class="badge badge-warning">stative</span>` : ""}
+            </div>
+            ${
+              prog
+                ? `<span class="muted">Rep: ${prog.repetition} · EF: ${prog.easiness_factor.toFixed(2)} · Interval: ${prog.interval_days}h</span>`
+                : `<span class="muted">Initial EF: 2.50</span>`
+            }
+          </div>
+
+          <div style="text-align:center;padding:1.5rem 0.5rem;">
+            <div style="font-size:2rem;font-weight:700;">${esc(v.word)}</div>
+          </div>
+
+          ${
+            !revealed
+              ? `
+            <div style="text-align:center;margin-top:0.5rem;">
+              <button type="button" class="btn btn-primary" id="fc-reveal">Tampilkan Jawaban &amp; Konteks</button>
+            </div>
+          `
+              : `
+            <hr class="divider" />
+            <div class="grid grid-2">
+              <div>
+                <h3 style="margin-top:0;">Arti</h3>
+                ${
+                  v.meanings.length
+                    ? v.meanings
+                        .map(
+                          (m) =>
+                            `<div class="sub-box"><strong>${esc(m.meaning_id || "-")}</strong>${
+                              m.meaning_en ? `<div class="muted">${esc(m.meaning_en)}</div>` : ""
+                            }</div>`
+                        )
+                        .join("")
+                    : `<p class="muted">Belum ada arti.</p>`
+                }
+                ${
+                  v.forms.length
+                    ? `<h3>Bentuk Kata</h3><div class="row">${v.forms
+                        .map((f) => `<span class="badge">${esc(f.form_type)}: ${esc(f.form_value)}</span>`)
+                        .join("")}</div>`
+                    : ""
+                }
+              </div>
+              <div>
+                ${
+                  v.collocations.length
+                    ? `<h3 style="margin-top:0;">Kolokasi</h3>${v.collocations
+                        .map((c) => `<div class="sub-box"><strong>${esc(c.phrase)}</strong>${c.meaning ? ` — ${esc(c.meaning)}` : ""}</div>`)
+                        .join("")}`
+                    : ""
+                }
+                <h3>Contoh Kalimat</h3>
+                ${
+                  v.examples.length
+                    ? v.examples
+                        .map(
+                          (ex) =>
+                            `<div class="sub-box"><div>${esc(ex.example_en)}</div>${
+                              ex.example_id ? `<div class="muted">${esc(ex.example_id)}</div>` : ""
+                            }</div>`
+                        )
+                        .join("")
+                    : `<p class="muted">Belum ada contoh kalimat.</p>`
+                }
+              </div>
+            </div>
+
+            <hr class="divider" />
+            <div style="text-align:center;">
+              <p class="muted" style="margin-bottom:0.6rem;">Nilai seberapa mudah Anda mengingat kata ini:</p>
+              <div class="row" style="justify-content:center;">
+                <button type="button" class="btn btn-danger" data-rate="Again">Again (0)</button>
+                <button type="button" class="btn" data-rate="Hard">Hard (3)</button>
+                <button type="button" class="btn btn-primary" data-rate="Good">Good (4)</button>
+                <button type="button" class="btn" style="border-color:var(--success);color:var(--success);" data-rate="Easy">Easy (5)</button>
+              </div>
+            </div>
+          `
+          }
+        </div>
+      `
+      }
+
+      <div class="card">
+        <h3 style="margin-top:0;">Riwayat Ulasan Terakhir (${esc(state.user.timezone)})</h3>
+        ${
+          history.length
+            ? history
+                .map(
+                  (h) => `
+                <div class="sub-box row between">
+                  <div>
+                    <strong>${esc(h.word)}</strong>
+                    <span class="badge">${esc(h.rating)} (q=${h.quality})</span>
+                    <span class="muted">EF ${h.ef_before.toFixed(2)} &rarr; ${h.ef_after.toFixed(2)} · Interval ${h.interval_after}h</span>
+                  </div>
+                  <span class="muted">Berikutnya: ${esc(formatLocalDateTime(h.next_review_at_after, state.user.timezone))}</span>
+                </div>`
+                )
+                .join("")
+            : `<p class="muted" style="margin:0;">Belum ada riwayat ulasan.</p>`
+        }
+      </div>
+    `;
+
+    document.getElementById("fc-refresh").addEventListener("click", () => renderFlashcards());
+    const goVocab = document.getElementById("fc-go-vocab");
+    if (goVocab) goVocab.addEventListener("click", () => navigate("vocabulary-form"));
+    const goDash = document.getElementById("fc-go-dash");
+    if (goDash) goDash.addEventListener("click", () => navigate("dashboard"));
+
+    const revealBtn = document.getElementById("fc-reveal");
+    if (revealBtn) {
+      revealBtn.addEventListener("click", () => {
+        revealed = true;
+        draw();
+      });
+    }
+
+    viewRootEl.querySelectorAll("[data-rate]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        if (isSubmitting || !currentItem) return;
+        isSubmitting = true;
+        viewRootEl.querySelectorAll("[data-rate]").forEach((b) => (b.disabled = true));
+        const elapsedMs = Math.max(0, Math.round(performance.now() - cardShownAt));
+        try {
+          const res = await apiRequest("/srs/reviews", {
+            method: "POST",
+            body: JSON.stringify({
+              vocabulary_id: currentItem.vocabulary.id,
+              rating: btn.dataset.rate,
+              response_time_ms: elapsedMs,
+              idempotency_key: currentIdemKey,
+            }),
+          });
+          showBanner(
+            `${res.review_log.word}: ${res.review_log.rating} disimpan. Ulasan berikutnya: ${formatLocalDateTime(
+              res.srs_progress.next_review_at,
+              state.user.timezone
+            )} (interval ${res.srs_progress.interval_days} hari).`
+          );
+          await renderFlashcards();
+        } catch (err) {
+          isSubmitting = false;
+          viewRootEl.querySelectorAll("[data-rate]").forEach((b) => (b.disabled = false));
+          showBanner(err.message, "error");
+        }
+      })
+    );
+  }
+
+  draw();
 }
 
 async function renderVocabularyList() {
@@ -1229,6 +1519,8 @@ async function render() {
   try {
     if (state.view === "dashboard") {
       await renderDashboard();
+    } else if (state.view === "flashcards") {
+      await renderFlashcards();
     } else if (state.view === "vocabularies") {
       await renderVocabularyList();
     } else if (state.view === "vocabulary-detail") {

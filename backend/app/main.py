@@ -7,10 +7,12 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.auth import router as auth_router
 from app.api.dashboard import router as dashboard_router
+from app.api.goals import router as goals_router
 from app.api.health import router as health_router
 from app.api.meanings import router as meanings_router
 from app.api.references import router as references_router
 from app.api.sources import router as sources_router
+from app.api.srs import router as srs_router
 from app.api.tags import router as tags_router
 from app.api.vocabularies import router as vocabularies_router
 from app.core.config import get_settings
@@ -34,6 +36,8 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(dashboard_router)
+    app.include_router(goals_router)
+    app.include_router(srs_router)
     app.include_router(references_router)
     app.include_router(tags_router)
     app.include_router(sources_router)
