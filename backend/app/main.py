@@ -1,15 +1,27 @@
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.auth import router as auth_router
+from app.api.dashboard import router as dashboard_router
 from app.api.health import router as health_router
+from app.api.meanings import router as meanings_router
+from app.api.references import router as references_router
+from app.api.sources import router as sources_router
+from app.api.tags import router as tags_router
+from app.api.vocabularies import router as vocabularies_router
 from app.core.config import get_settings
+
+FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
     settings = get_settings()
-    app = FastAPI(title=settings.app_name, version="0.1.0")
+    app = FastAPI(title=settings.app_name, version="0.2.0")
 
     app.add_middleware(
         CORSMiddleware,
@@ -21,6 +33,30 @@ def create_app() -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(auth_router)
+    app.include_router(dashboard_router)
+    app.include_router(references_router)
+    app.include_router(tags_router)
+    app.include_router(sources_router)
+    app.include_router(meanings_router)
+    app.include_router(vocabularies_router)
+
+    if FRONTEND_DIR.exists():
+        app.mount("/css", StaticFiles(directory=FRONTEND_DIR / "css"), name="css")
+        app.mount("/js", StaticFiles(directory=FRONTEND_DIR / "js"), name="js")
+        app.mount("/assets", StaticFiles(directory=FRONTEND_DIR / "assets"), name="assets")
+
+        @app.get("/", include_in_schema=False)
+        def serve_index() -> FileResponse:
+            return FileResponse(FRONTEND_DIR / "index.html")
+
+        @app.get("/manifest.json", include_in_schema=False)
+        def serve_manifest() -> FileResponse:
+            return FileResponse(FRONTEND_DIR / "manifest.json")
+
+        @app.get("/service-worker.js", include_in_schema=False)
+        def serve_service_worker() -> FileResponse:
+            return FileResponse(FRONTEND_DIR / "service-worker.js")
+
     return app
 
 

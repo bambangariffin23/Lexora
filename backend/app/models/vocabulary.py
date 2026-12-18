@@ -42,10 +42,11 @@ class Vocabulary(Base):
     __table_args__ = (
         CheckConstraint("status IN ('active', 'archived')", name="ck_vocabularies_status"),
         Index(
-            "ix_vocabularies_user_word_pos",
+            "uq_vocabularies_user_word_pos",
             "user_id",
-            text("lower(word)"),
-            text("lower(part_of_speech)"),
+            text("lower(btrim(word))"),
+            text("coalesce(lower(btrim(part_of_speech)), '')"),
+            unique=True,
         ),
     )
 
@@ -55,11 +56,8 @@ class Vocabulary(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
     )
-    source_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("sources.id", ondelete="SET NULL"), nullable=True, index=True
-    )
     word: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
-    part_of_speech: Mapped[str] = mapped_column(String(50), nullable=False)
+    part_of_speech: Mapped[str | None] = mapped_column(String(50), nullable=True)
     is_stative: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", server_default=text("'active'"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
@@ -68,12 +66,18 @@ class Vocabulary(Base):
     )
 
     meaning_links: Mapped[list["VocabularyMeaning"]] = relationship(
-        back_populates="vocabulary", cascade="all, delete-orphan"
+        back_populates="vocabulary", cascade="all, delete-orphan", order_by="VocabularyMeaning.display_order"
     )
     forms: Mapped[list["VocabularyForm"]] = relationship(back_populates="vocabulary", cascade="all, delete-orphan")
     collocations: Mapped[list["Collocation"]] = relationship(back_populates="vocabulary", cascade="all, delete-orphan")
     examples: Mapped[list["Example"]] = relationship(back_populates="vocabulary", cascade="all, delete-orphan")
     tense_links: Mapped[list["VocabularyTensePattern"]] = relationship(
+        back_populates="vocabulary", cascade="all, delete-orphan"
+    )
+    source_links: Mapped[list["VocabularySource"]] = relationship(  # type: ignore[name-defined]
+        back_populates="vocabulary", cascade="all, delete-orphan"
+    )
+    tag_links: Mapped[list["VocabularyTag"]] = relationship(  # type: ignore[name-defined]
         back_populates="vocabulary", cascade="all, delete-orphan"
     )
 

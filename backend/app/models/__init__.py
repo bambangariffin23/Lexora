@@ -1,6 +1,6 @@
 from app.models.grammar import Drill, DrillAttempt, DrillItem, ErrorCategory, ErrorLog
 from app.models.imports import ImportBatch
-from app.models.source import Source, SourceTag, Tag
+from app.models.source import Source, SourceTag, Tag, VocabularySource, VocabularyTag
 from app.models.srs import ReviewLog, SrsProgress
 from app.models.user import DailyGoal, User, UserSession, UserSetting
 from app.models.vocabulary import (
@@ -22,6 +22,8 @@ __all__ = [
     "Source",
     "Tag",
     "SourceTag",
+    "VocabularySource",
+    "VocabularyTag",
     "Meaning",
     "TensePattern",
     "Vocabulary",
