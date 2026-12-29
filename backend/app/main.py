@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.api.analytics import router as analytics_router
@@ -12,6 +12,7 @@ from app.api.errors import router as errors_router
 from app.api.goals import router as goals_router
 from app.api.grammar import router as grammar_router
 from app.api.health import router as health_router
+from app.api.import_export import router as import_export_router
 from app.api.meanings import router as meanings_router
 from app.api.references import router as references_router
 from app.api.sources import router as sources_router
@@ -36,6 +37,14 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    @app.middleware("http")
+    async def no_stale_frontend_cache(request: Request, call_next) -> Response:
+        response = await call_next(request)
+        path = request.url.path
+        if path == "/" or path == "/service-worker.js" or path.startswith("/js/") or path.startswith("/css/"):
+            response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return response
+
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(dashboard_router)
@@ -44,6 +53,7 @@ def create_app() -> FastAPI:
     app.include_router(grammar_router)
     app.include_router(errors_router)
     app.include_router(analytics_router)
+    app.include_router(import_export_router)
     app.include_router(references_router)
     app.include_router(tags_router)
     app.include_router(sources_router)

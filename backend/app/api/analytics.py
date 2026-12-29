@@ -19,6 +19,7 @@ from app.repositories.error_repository import get_user_error_counts_by_category,
 from app.repositories.grammar_repository import list_user_attempts
 from app.repositories.srs_repository import list_user_review_logs
 from app.repositories.vocabulary_repository import list_user_vocabularies
+from app.services.import_export_service import sanitize_csv_cell
 from app.schemas.analytics import (
     AgainVocabularyStatOut,
     AnalyticsSummaryOut,
@@ -535,26 +536,30 @@ def export_vocabularies_csv(
 
         writer.writerow(
             [
-                v.word,
-                v.part_of_speech or "",
-                first_meaning.meaning_en or "" if first_meaning else "",
-                first_meaning.meaning_id or "" if first_meaning else "",
-                ";".join(forms_map.get("V1", [])),
-                ";".join(forms_map.get("V2", [])),
-                ";".join(forms_map.get("V3", [])),
-                ";".join(forms_map.get("V-ING", forms_map.get("V_ING", []))),
+                sanitize_csv_cell(v.word),
+                sanitize_csv_cell(v.part_of_speech or ""),
+                sanitize_csv_cell(first_meaning.meaning_en if first_meaning else ""),
+                sanitize_csv_cell(first_meaning.meaning_id if first_meaning else ""),
+                sanitize_csv_cell(";".join(forms_map.get("V1", []))),
+                sanitize_csv_cell(";".join(forms_map.get("V2", []))),
+                sanitize_csv_cell(";".join(forms_map.get("V3", []))),
+                sanitize_csv_cell(";".join(forms_map.get("V-ING", forms_map.get("V_ING", [])))),
                 "true" if v.is_stative else "false",
-                first_colloc.phrase if first_colloc else "",
-                first_colloc.meaning or "" if first_colloc else "",
-                first_ex.example_en if first_ex else "",
-                first_ex.example_id or "" if first_ex else "",
-                (first_ex.tense_pattern_name if first_ex and first_ex.tense_pattern_name else None)
-                or (first_tense.name if first_tense else ""),
-                (first_ex.source_title if first_ex and first_ex.source_title else None)
-                or (first_src.title if first_src else ""),
-                first_src.source_type if first_src else "",
+                sanitize_csv_cell(first_colloc.phrase if first_colloc else ""),
+                sanitize_csv_cell(first_colloc.meaning if first_colloc else ""),
+                sanitize_csv_cell(first_ex.example_en if first_ex else ""),
+                sanitize_csv_cell(first_ex.example_id if first_ex else ""),
+                sanitize_csv_cell(
+                    (first_ex.tense_pattern_name if first_ex and first_ex.tense_pattern_name else None)
+                    or (first_tense.name if first_tense else "")
+                ),
+                sanitize_csv_cell(
+                    (first_ex.source_title if first_ex and first_ex.source_title else None)
+                    or (first_src.title if first_src else "")
+                ),
+                sanitize_csv_cell(first_src.source_type if first_src else ""),
                 "",
-                v.status,
+                sanitize_csv_cell(v.status),
             ]
         )
 
